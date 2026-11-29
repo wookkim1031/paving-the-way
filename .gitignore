@@ -1,0 +1,70 @@
+# --- Big files: never in git ---
+data/*
+!data/README.md
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.h5
+*.bag
+*.mcap
+*.db3
+*.npz
+*.zip
+*.tar
+*.tar.gz
+*.zst
+
+# --- Secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# --- ROS / colcon ---
+build/
+install/
+log/
+
+# --- Experiment outputs ---
+runs/
+outputs/
+wandb/
+lightning_logs/
+
+# --- OS / editors ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# --- Team agent log (runtime, shared via the host filesystem) ---
+.ai/archive/
+.ai/log.md
+.ai/now.md
+.ai/.now.json
+.ai/sessions/
+.ai/.lock
+.ai/.hook-errors.log
+.ai/*.tmp-*
+
+# --- Personal agent settings ---
+.claude/settings.local.json
+
+# --- Agent-written docs: local only (we work on the shared host) ---
+docs/ai/
+
+# test fixtures are small recorded scans and stay in Git
+!tests/data/**/*.npz

@@ -1,0 +1,1 @@
+"""Shared GoFa paving program."""

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoFa camera preview</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #101317; color: #edf0f3; font: 16px/1.5 Inter, system-ui, sans-serif; }
+  main { max-width: 1440px; margin: auto; padding: 24px clamp(16px, 3vw, 44px); }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px; }
+  h1 { margin: 0; font-size: clamp(1.5rem, 4vw, 2rem); line-height: 1.15; letter-spacing: -.035em; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  figure { margin: 0; border: 1px solid #343c46; border-radius: 10px; background: #1b2027; overflow: hidden; }
+  figcaption { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; }
+  .label { display: flex; gap: 12px; align-items: baseline; }
+  .label span, .status { color: #b6c0cc; font: 0.875rem/1.4 "IBM Plex Mono", ui-monospace, monospace; }
+  .status[data-live="true"] { color: #8ee7b2; }
+  .status[data-delayed="true"] { color: #ffd08a; }
+  .picture { position: relative; display: grid; place-items: center; aspect-ratio: 8/5; background: #080a0d; }
+  .placeholder { color: #b6c0cc; text-align: center; padding: 16px; }
+  img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  @media (max-width: 650px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>GoFa camera preview</h1>
+    <span id="connection" class="status" role="status">Connecting</span>
+  </header>
+  <div class="grid">
+    <figure data-feed="o3r222-color">
+      <figcaption><div class="label"><strong>O3R222</strong><span>Color</span></div><span class="status"></span></figcaption>
+      <div class="picture"><span class="placeholder">Waiting for color frame</span><img alt="O3R222 color feed" hidden></div>
+    </figure>
+    <figure data-feed="o3r225-color">
+      <figcaption><div class="label"><strong>O3R225</strong><span>Color</span></div><span class="status"></span></figcaption>
+      <div class="picture"><span class="placeholder">Waiting for color frame</span><img alt="O3R225 color feed" hidden></div>
+    </figure>
+    <figure data-feed="o3r222-depth">
+      <figcaption><div class="label"><strong>O3R222</strong><span>Depth</span></div><span class="status"></span></figcaption>
+      <div class="picture"><span class="placeholder">Waiting for depth frame</span><img alt="O3R222 depth feed" hidden></div>
+    </figure>
+    <figure data-feed="o3r225-depth">
+      <figcaption><div class="label"><strong>O3R225</strong><span>Depth</span></div><span class="status"></span></figcaption>
+      <div class="picture"><span class="placeholder">Waiting for depth frame</span><img alt="O3R225 depth feed" hidden></div>
+    </figure>
+  </div>
+</main>
+<script>
+  const feeds = Array.from(document.querySelectorAll("[data-feed]"));
+  const connection = document.querySelector("#connection");
+
+  async function refresh() {
+    try {
+      const response = await fetch("/status", { cache: "no-store", signal: AbortSignal.timeout(2000) });
+      if (!response.ok) throw new Error("Preview unavailable");
+      const state = await response.json();
+      const liveCount = Object.values(state).filter(frame => frame.live).length;
+      connection.textContent = liveCount ? `${liveCount} of ${feeds.length} feeds live` : "Waiting for camera";
+      connection.dataset.live = String(liveCount === feeds.length);
+      for (const feed of feeds) {
+        const name = feed.dataset.feed;
+        const frame = state[name];
+        if (!frame) continue;
+        const label = feed.querySelector(".status");
+        label.textContent = frame.live ? "Live" : "Delayed";
+        label.dataset.live = String(frame.live);
+        label.dataset.delayed = String(!frame.live);
+        const picture = feed.querySelector("img");
+        if (picture.dataset.sequence !== String(frame.sequence)) {
+          picture.dataset.sequence = frame.sequence;
+          picture.onload = () => {
+            picture.hidden = false;
+            feed.querySelector(".placeholder").hidden = true;
+          };
+          picture.src = `/frames/${name}?frame=${frame.sequence}`;
+        }
+      }
+    } catch {
+      connection.textContent = "Preview disconnected";
+      connection.dataset.live = "false";
+      for (const feed of feeds) {
+        const label = feed.querySelector(".status");
+        if (!label.textContent) continue;
+        label.textContent = "Delayed";
+        label.dataset.live = "false";
+        label.dataset.delayed = "true";
+      }
+    } finally {
+      setTimeout(refresh, 550);
+    }
+  }
+  refresh();
+</script>
+</body>
+</html>
