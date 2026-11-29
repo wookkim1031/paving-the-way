@@ -100,7 +100,7 @@ def set_down(robot, x, y, touch_z, q, conf, *, slow_descent_mm=SET_DOWN_SLOW_MM,
 
 
 STONE = (195.0, 95.0, 78.0)
-LAST_REAL_BOX = {"x": (-1100.0, 850.0), "y": (-900.0, 400.0), "z": (-300.0, 900.0)}  # live PavingServer box, 28 Nov
+LAST_REAL_BOX = {"x": (-1500.0, 1050.0), "y": (-1000.0, 800.0), "z": (-320.0, 950.0)}  # box used on the robot, 29 Nov
 
 
 @dataclass
