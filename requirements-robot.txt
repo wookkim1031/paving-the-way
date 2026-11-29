@@ -1,0 +1,7 @@
+# on the computer at the robot, in addition to requirements.txt
+-r requirements.txt
+ifm3dpy          # ifm O3R wrist camera
+torch            # with CUDA on the robot laptop
+transformers     # Grounding DINO
+ultralytics      # SAM 2
+huggingface_hub

@@ -1,0 +1,7 @@
+{
+ "out_mm": 16.4,
+ "along_mm": 4.3,
+ "camera_room_mm": -10,
+ "allow_turned": false,
+ "note": "site settings of 29 Nov: gripper offset learned with learn-grip (across 16.4, along 4.3 mm)"
+}

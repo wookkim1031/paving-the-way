@@ -1,5 +1,5 @@
+# simulator, fake robot, tests
 numpy
 requests
 opencv-python
 pytest
-# camera pick on the robot: torch, transformers (Grounding DINO), ultralytics (SAM 2), ifm3dpy

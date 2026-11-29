@@ -17,13 +17,18 @@ Python talks to the controller over ABB Robot Web Services. The controller runs 
 
 ## Run it
 
-Without a robot (needs NumPy and Requests):
+Without a robot:
 
 ```sh
+pip install -r requirements.txt
 python3 scripts/paving.py --help
 ROBOT_SIM_SPEED=0 python3 scripts/paving.py sim-demo     # simulated GoFa lays a few stones
 python3 scripts/paving.py status --fake
 python3 -m pytest tests                                    # offline tests
+
+# the pick-and-place loop on the fake robot, with our taught slots: 143 and 145 slide in, 144 goes straight down
+python3 scripts/paving.py row row_pick plan_143 -n 3 --place-list plan_143,plan_145,plan_144 \
+    --placer mixed --open-sides "143:1,-1;145:1,-1" --pick-dir-xy 0 1 --confirm none
 ```
 
 On the robot, from the computer connected to the controller. Copy [scripts/.env.example](scripts/.env.example) to `scripts/.env` and fill in the controller address and login first.
@@ -42,7 +47,7 @@ python3 scripts/paving.py row row_pick plan_x -n 3 --place-list plan_143,plan_14
     --pick-from-camera --picker depth-first --real --confirm none --held-check ask
 ```
 
-The camera pick needs PyTorch, Grounding DINO and SAM 2 weights, the ifm3d Python package, and taught poses in `data/site/` (pile overview, a reference grab, and the plan slots). [scripts/robot/](scripts/robot/) has the checks and the run script used at the robot: `preflight.sh`, `row.sh demo`, `teach_slot.sh`.
+The camera pick needs the packages in [requirements-robot.txt](requirements-robot.txt) and the two models: `python3 scripts/setup_models.py` fetches Grounding DINO and the SAM 2 weights to where the code expects them. The taught poses of our site (pile overview, reference grab, plan slots) and the learned gripper offset are in [data/site/](data/site/); on another site they have to be taught again. [scripts/robot/](scripts/robot/) has the checks and the run script used at the robot: `preflight.sh`, `row.sh demo`, `teach_slot.sh`.
 
 ## What it did on the robot
 

@@ -1,6 +1,6 @@
 # Local data
 
-Files under `data/` stay on the machine that records or uses them and are not in Git.
+Files under `data/` stay on the machine that records or uses them and are not in Git, except the two site files below, which are our hackathon site's values so that the commands run from a clone.
 
 | Path | Contents |
 |---|---|

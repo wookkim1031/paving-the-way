@@ -68,3 +68,9 @@ docs/ai/
 
 # test fixtures are small recorded scans and stay in Git
 !tests/data/**/*.npz
+
+# taught poses and site settings of the hackathon site: needed to run the commands from a clone
+!data/site/
+data/site/*
+!data/site/positions.json
+!data/site/stack.json
