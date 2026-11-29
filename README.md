@@ -4,6 +4,8 @@ A robot that lays paving stones from a digital plan. Built by team **ctrl team s
 
 An ABB GoFa on a parked Clearpath Husky picks concrete pavers (195 × 95 × 78 mm) from a pile with a two-cup vacuum gripper and sets them into the slots of a herringbone plan. A wrist camera (ifm O3R, 2D + depth) chooses each stone. The operator's hand corrections are saved and reused.
 
+**[Watch the demo video](https://huggingface.co/datasets/ctrl-team-ssh/paving/blob/main/demo.mp4)** of the robot laying stones on 29 November.
+
 ## How it works
 
 1. **Look.** The arm takes an overview photo of the pile with depth, then up to four close looks.
