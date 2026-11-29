@@ -10,7 +10,7 @@ An ABB GoFa on a parked Clearpath Husky picks concrete pavers (195 × 95 × 78 m
 2. **Choose a stone.** Grounding DINO and SAM 2 outline the stones. A stone is refused if the suction cups do not fit, its top is not flat, or the camera housing or the robot's wrist would land on a higher stone. If every stone in view is blocked, the camera looks again at the higher stones and takes those first.
 3. **Pick.** Press down slowly, suction on, lift, check that the stone is held.
 4. **Carry.** Straight up, then turn about the base, so a held stone never passes low over laid ones.
-5. **Place.** Slots with free sides go in with a guarded slide toward the laid neighbours. Slots closed in between stones go straight down. The suction switches off only when the tool is within 2 mm of the seat.
+5. **Place.** Slots with free sides go in with a guarded slide toward the laid neighbours. Slots closed in between stones go straight down. The suction switches off only when the stone is seated. A stone that touches on the way down is pressed again up to three times, each time shifted 2 mm away from the contact; if it still does not go in, the robot carries it back to the pile and goes on with the next slot, so the open slot stays visible for fitting by hand.
 6. **Learn from the operator.** If a set-down touches something, the stone stays on the gripper, the operator seats it by hand, and that pose is saved as the slot. The same idea corrects the grip: `learn-grip` turns a hand correction into the gripper offset.
 
 Python talks to the controller over ABB Robot Web Services. The controller runs one small RAPID program, [PavingServer.mod](src/rapid/PavingServer.mod), that executes one move at a time and reports back.

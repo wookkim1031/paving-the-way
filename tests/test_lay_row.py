@@ -80,10 +80,10 @@ def test_one_stone_exact_sequence():
         ("vacuum", False),                                # suction off before going down
         ("move", px, py, -74.0, 100.0, True),             # free air, empty (asked 120, the fake caps at 100)
         ("move", px, py, -118.0, 30.0, True),
-        ("move", px, py, -124.0, 10.0, True),             # last 6 mm at 5 mm/s
+        ("move", px, py, -124.0, 10.0, True),             # last 6 mm at 10 mm/s (demo speeds, 29 Nov 10:20)
         ("vacuum", True),
         ("move", px, py, -84.0, 80.0, True),              # lift 40 mm, held-check here
-        ("move", px, py, CARRY, 80.0, True),              # straight up with the stone (40 mm/s since 29 Nov)
+        ("move", px, py, CARRY, 80.0, True),              # straight up with the stone (80 mm/s, demo speeds)
         ("move", lx, ly, CARRY, 100.0, False),            # carry with the stone
         ("move", lx, ly, -247.0, 60.0, True),             # set_down: to 30 mm above the seat
         ("move", lx, ly, -277.0, 5.0, True),              # last 30 mm at 5 mm/s
@@ -296,3 +296,14 @@ def test_pick_provider_replaces_the_pick_and_none_stops(tmp_path):
     log3 = lay_row.run(r3, lay_row.build_plan(PICK, PLACE, 1), out=lambda s: None, pick_provider=lambda rb, t: outside,
                        box=lay_row.LAST_REAL_BOX)
     assert log3["result"] == "stopped by operator" and r3.log == []
+
+
+def test_a_skipped_slot_is_not_counted_and_the_arm_does_not_go_back_to_it():
+    """place_held returns "skipped" (the stone went back to the pile): no lift at the slot, the next stone follows."""
+    r = robot()
+    calls = []
+    log = lay_row.run(r, lay_row.build_plan(PICK, PLACE, 2, place_dir=(0.0, 1.0), pick_dir=(0.0, -1.0)), out=lambda s: None,
+                      place_held=lambda rb, x, y, *a, **k: calls.append((x, y)) or ("skipped" if len(calls) == 1 else None))
+    assert log["result"] == "done" and [s["result"] for s in log["stones"]] == ["skipped", "placed"] and log["placed"] == 1
+    steps = [s["step"] for s in log["stones"][0]["steps"]]
+    assert "lift after release" not in steps and "lift after release" in [s["step"] for s in log["stones"][1]["steps"]]

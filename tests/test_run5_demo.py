@@ -59,8 +59,9 @@ def test_placement_starts_held_and_releases_only_after_vertical_seating(scenario
     if scenario in ('clear', 'no depth'):
         assert report['result'] == 'done' and not report['suction_left_on']
         release = robot.log.index(('vacuum', False))
-        assert robot.log[release-3:release] == [('move', stage, 12., True), ('move', above, 12., True),
-                                               ('move', SEAT, 12., True)]
+        slow = run5_demo.LOW_SPEED      # 12 mm/s since the demo speeds of 29 Nov (5 before)
+        assert robot.log[release-3:release] == [('move', stage, slow, True), ('move', above, slow, True),
+                                               ('move', SEAT, slow, True)]
         assert stage.z == above.z == SEAT.z + 40.
         assert (above.x, above.y) == (SEAT.x, SEAT.y)
         assert report['wrist'][0]['status'] == capture('before')['status']

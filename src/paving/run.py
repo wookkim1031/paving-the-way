@@ -358,9 +358,13 @@ def lay_stone(robot, t: dict, recipe: Recipe, held_check, rec: dict, status: dic
     slide = t.get("slide", recipe.slide)
     if slide is not None:
         rec["slide_in"] = list(slide)
-    steps("set down and release", lambda: (place_held or set_down)(
-        robot, pl.x, pl.y, pl.z - FIRST_TOUCH_ABOVE_PRESSED, pl.q, pl.conf, slide=slide, **checks))
+    placed = {}
+    steps("set down and release", lambda: placed.update(result=(place_held or set_down)(
+        robot, pl.x, pl.y, pl.z - FIRST_TOUCH_ABOVE_PRESSED, pl.q, pl.conf, slide=slide, **checks)))
     status["holding"] = False
+    if placed.get("result") == "skipped":      # the placer put the stone back on the pile: the arm is not at the slot
+        rec["skipped"] = True
+        return
     steps("lift after release", lambda: robot.move(_at(pl, pl.z + recipe.retreat), speed=recipe.lift_speed, linear=True))
 
 
@@ -421,14 +425,14 @@ def run(robot, plan: list, recipe: Recipe = Recipe(), held_check=held_auto, conf
             try:
                 lay_stone(robot, t, recipe, held_check, rec, status, sleep, confirm=confirm,
                           prepare_placement=prepare_placement, verify_descent=verify_descent, place_held=place_held)
-                rec["result"] = "placed"
+                rec["result"] = "skipped" if rec.get("skipped") else "placed"
             except BaseException as e:
                 rec["result"] = f"{type(e).__name__}: {e}"
                 raise
             finally:
                 rec["s"] = round(time.time() - t0, 1)
                 save()
-            out(f"stone {t['stone']} placed in {rec['s']:.0f} s")
+            out(f"stone {t['stone']} {rec['result']} in {rec['s']:.0f} s")
         if plan and raise_after:  # leave the row: straight up, empty
             here = robot.pose()
             if here.z < plan[-1]["carry_z"] - 1.0:
@@ -540,8 +544,12 @@ def main(argv=None) -> int:
                  direction(place, xy=a.place_dir_xy) if a.place_dir_xy else (0.0, 0.0))
     pick_dir = (direction(pick, toward=load_pose(store, a.pick_dir)) if a.pick_dir else
                 direction(pick, xy=a.pick_dir_xy) if a.pick_dir_xy else (0.0, 0.0))
-    if a.pick_from_camera and pick_dir == (0.0, 0.0):
-        pick_dir = (0.0, 1.0)   # not used: the camera chooses every pick
+    if a.pick_from_camera:
+        if pick_dir == (0.0, 0.0):
+            pick_dir = (0.0, 1.0)   # not used: the camera chooses every pick
+        # the taught pick only gives the carry height: keep it in place for every stone. With the 198 mm stack pitch the
+        # placeholder left the workspace box from the sixth stone on and the whole plan was refused (found 29 Nov).
+        a.pick_pitch = 0.0
     recipe = Recipe(carry_speed=a.carry_speed, slide=tuple(a.slide) if a.slide else None)
     seats = None
     if a.placer == "mixed":
@@ -586,6 +594,18 @@ def main(argv=None) -> int:
         fake.LIMITS.update(LAST_REAL_BOX)
     robot = connect(fake=(kind == "fake"), sim=True if kind == "sim" else False)
     try:
+        if a.placer == "mixed":     # a slot the robot's box does not allow is left out; the others are still laid
+            box0, kept = workspace_box(robot), []
+            for t in plan:
+                problems = check_plan([t], box0, recipe)
+                if problems:
+                    print(f"LEFT OUT, not laid: " + "; ".join(problems))
+                else:
+                    kept.append(t)
+            if not kept:
+                print("PLAN REFUSED, nothing moved: no slot is inside the robot's workspace box")
+                return 1
+            plan = kept
         bad = check_plan(plan, workspace_box(robot), recipe)
         if bad:
             print("\n".join(["PLAN REFUSED, nothing moved:"] + bad))
@@ -641,6 +661,13 @@ def main(argv=None) -> int:
               f"{plan[0]['carry_z']:.0f}, then the carry (joint 1 turn) to above the pick spot" if plan else "nothing to do")
         log_path = LOG_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}-{kind}.json"
         hooks = {}
+        last_pick = {}
+        if pick_provider is not None:           # remember where the held stone came from: a skipped slot returns it
+            provider = pick_provider
+
+            def pick_provider(rb, t):
+                last_pick["pose"] = provider(rb, t)
+                return last_pick["pose"]
         if a.placer == "run5":
             if not a.place_list:
                 print("--placer run5 needs --place-list (taught slots)"); return 1
@@ -676,7 +703,11 @@ def main(argv=None) -> int:
             # --confirm none: run5's step questions answered yes (Johan: "put it down by yourself, we only intervene
             # when you are wrong"); a failed set-down still stops and asks for the hand seat
             auto = (lambda text: (print(text, "-> yes"), True)[1]) if a.confirm == "none" else place_teach.ask_key
-            hooks = dict(place_held=place_teach.make_placer(box, names, places, seats, sides, ask=auto, events=events))
+            planned_pick = {(round(t["place"].x, 1), round(t["place"].y, 1)): t["pick"] for t in plan}
+            hooks = dict(place_held=place_teach.make_placer(
+                box, names, places, seats, sides, ask=auto, events=events, recipe=recipe,
+                last_pick=lambda x, y: last_pick.get("pose") or planned_pick.get((round(x, 1), round(y, 1))),
+                auto_skip=a.confirm == "none"))
             print("placer mixed: " + ", ".join(f"{n} {'diagonal ' + str(sides[place_teach.slot_number(n)]) if place_teach.slot_number(n) in sides else 'straight down'}"
                                                for n in names[a.start:a.start + a.stones]))
         if a.learn_place:
@@ -694,9 +725,13 @@ def main(argv=None) -> int:
             log["placing"] = events
             log_path.write_text(json.dumps(log, indent=1, default=str))
             for ev in events:
-                print(f"  {ev['slot']}: " + (f"taught by hand, {ev['shift_mm']} mm off" if ev.get("taught_by_hand")
-                                            else f"{ev['how']}, seated by itself"))
-        print(f"{log['placed']} of {len(plan)} stones placed, result: {log['result']}; log {log_path}")
+                print(f"  {ev['slot']}: " + (f"skipped, stone back on the pile ({ev['why'][:60]})" if ev.get("skipped")
+                                            else f"taught by hand, {ev['shift_mm']} mm off" if ev.get("taught_by_hand")
+                                            else f"{ev['how']}, pressed to the limit {ev['above_mm']} mm above the seat"
+                                            if ev.get("at_limit") else f"{ev['how']}, seated by itself"))
+        skipped = sum(1 for s in log["stones"] if s["result"] == "skipped")
+        print(f"{log['placed']} of {len(plan)} stones placed" + (f", {skipped} skipped" if skipped else "")
+              + f", result: {log['result']}; log {log_path}")
         return 0 if log["result"] == "done" else 2
     finally:
         robot.close()

@@ -133,3 +133,110 @@ def test_hand_seat_is_not_saved_while_the_stone_is_still_up(tmp_path, monkeypatc
     placer(arm, seat.x, seat.y, seat.z - 17, seat.q, seat.conf)
     store = json.loads((tmp_path / "positions.json").read_text())
     assert abs(store["plan_4"]["z"] - seat.z) < 1 and not arm.suction
+
+
+class Sticky(Arm):
+    """Arm whose descent is stopped (like ABB's collision supervision) at given heights above the seat, one per press;
+    the contact pushes it 1 mm in +x. None = that press goes through."""
+    def __init__(self, start, seat_z, stops):
+        super().__init__(start)
+        self.seat_z, self.stops, self.presses = seat_z, list(stops), 0
+
+    def move(self, t, speed=50, linear=True):
+        if t.z <= self.seat_z + 0.01 and self.p.z > t.z:          # a press down to the seat
+            self.presses += 1
+            stop = self.stops.pop(0) if self.stops else None
+            if stop is not None:
+                self.p = Pose(t.x + 1.0, t.y, self.seat_z + stop, t.q, t.conf)
+                raise RobotError("program stopped during command (collision)")
+        self.p = t
+
+
+def _placer(tmp_path, monkeypatch, name, arm_of, operator=None, **kw):
+    seats = _store(tmp_path)
+    seat = seats.pose(name)
+    arm = arm_of(seat)
+    monkeypatch.setattr(place_teach.time, "sleep", lambda *_: None)
+    if operator is not None:
+        monkeypatch.setattr(place_teach, "key", lambda prompt: operator(prompt, arm, seat))
+    events = []
+    placer = place_teach.make_placer({}, [name], [seat], seats, {}, out=lambda *_: None, events=events, **kw)
+    return placer, arm, seat, events, seats
+
+
+def test_a_touch_is_not_the_end_the_stone_is_pressed_again(tmp_path, monkeypatch):
+    start = lambda s: Sticky(Pose(s.x, s.y, s.z + 200, s.q, s.conf), s.z, [6.0, None])   # stopped once, then it goes in
+    placer, arm, seat, events, _ = _placer(tmp_path, monkeypatch, "plan_1", start)
+    assert placer(arm, seat.x, seat.y, seat.z - 17, seat.q, seat.conf) is None
+    assert arm.presses == 2 and events[0]["presses"] == 2 and events[0]["seated"] and not arm.suction
+    assert abs(arm.p.z - seat.z) < 0.1 and abs(arm.p.x - (seat.x + 2.0)) < 0.1     # second press 2 mm the way it was pushed
+
+
+def test_pressed_to_the_limit_counts_as_seated_when_close_to_the_seat(tmp_path, monkeypatch):
+    start = lambda s: Sticky(Pose(s.x, s.y, s.z + 200, s.q, s.conf), s.z, [7.0, 6.0, 5.0])   # ABB stops every press
+    placer, arm, seat, events, _ = _placer(tmp_path, monkeypatch, "plan_1", start)
+    placer(arm, seat.x, seat.y, seat.z - 17, seat.q, seat.conf)
+    assert arm.presses == 3 and events[0]["at_limit"] and events[0]["above_mm"] == 5.0 and not arm.suction
+
+
+def test_still_high_after_three_presses_asks_the_operator(tmp_path, monkeypatch):
+    start = lambda s: Sticky(Pose(s.x, s.y, s.z + 200, s.q, s.conf), s.z, [40.0, 40.0, 40.0])
+    asked = []
+
+    def operator(prompt, arm, seat):
+        asked.append(prompt)
+        if "MANUAL" in prompt:
+            assert arm.suction
+            arm.p = seat
+        return "y"
+    placer, arm, seat, events, _ = _placer(tmp_path, monkeypatch, "plan_1", start, operator)
+    placer(arm, seat.x, seat.y, seat.z - 17, seat.q, seat.conf)
+    assert arm.presses == 3 and events[0]["taught_by_hand"] and "s = skip" not in asked[0]   # no pick known: no skip offered
+
+
+def test_skip_puts_the_stone_back_where_it_was_picked_and_goes_on(tmp_path, monkeypatch):
+    start = lambda s: Sticky(Pose(s.x, s.y, s.z + 200, s.q, s.conf), s.z, [40.0, 40.0, 40.0])
+    pick = Pose(-960.0, -340.0, -41.0, Q, CONF)
+    seen = []
+
+    def operator(prompt, arm, seat):
+        seen.append((prompt, arm.suction))
+        return "s" if "MANUAL" in prompt else "y"
+    placer, arm, seat, events, seats = _placer(tmp_path, monkeypatch, "plan_1", start, operator, last_pick=lambda x, y: pick)
+    before = (tmp_path / "positions.json").read_text()
+    assert placer(arm, seat.x, seat.y, seat.z - 17, seat.q, seat.conf) == "skipped"
+    assert "s = skip" in seen[0][0] and all(on for _, on in seen)          # suction on at every question
+    assert events[0] == dict(slot="plan_1", skipped=True, why=events[0]["why"])
+    assert not arm.suction and (arm.p.x, arm.p.y) == (pick.x, pick.y) and arm.p.z > pick.z     # released on the pile, lifted
+    assert (tmp_path / "positions.json").read_text() == before                                  # the slot's seat is untouched
+
+
+def test_auto_skip_puts_the_stone_back_without_asking(tmp_path, monkeypatch):
+    start = lambda s: Sticky(Pose(s.x, s.y, s.z + 200, s.q, s.conf), s.z, [40.0, 40.0, 40.0])
+    pick = Pose(-960.0, -340.0, -41.0, Q, CONF)
+
+    def operator(prompt, arm, seat):
+        raise AssertionError("nobody is asked: " + prompt)
+    placer, arm, seat, events, _ = _placer(tmp_path, monkeypatch, "plan_1", start, operator,
+                                           last_pick=lambda x, y: pick, auto_skip=True)
+    assert placer(arm, seat.x, seat.y, seat.z - 17, seat.q, seat.conf) == "skipped"
+    assert arm.presses == 3 and events[0]["skipped"] and events[0]["by"] == "robot"
+    assert not arm.suction and (arm.p.x, arm.p.y) == (pick.x, pick.y)
+
+
+def test_auto_skip_asks_the_operator_when_the_arm_is_not_in_auto(tmp_path, monkeypatch):
+    start = lambda s: Sticky(Pose(s.x, s.y, s.z + 200, s.q, s.conf), s.z, [40.0])
+    asked = []
+
+    def operator(prompt, arm, seat):
+        asked.append(prompt)
+        if "MANUAL" in prompt:
+            arm.p = seat
+        else:
+            arm.mode = "AUTO"
+        return "y"
+    placer, arm, seat, events, _ = _placer(tmp_path, monkeypatch, "plan_1", start, operator,
+                                           last_pick=lambda x, y: Pose(-960.0, -340.0, -41.0, Q, CONF), auto_skip=True)
+    arm.mode = "MANR"                      # e.g. the enabling device was released: the arm cannot press again by itself
+    placer(arm, seat.x, seat.y, seat.z - 17, seat.q, seat.conf)
+    assert arm.presses == 1 and asked and events[0]["taught_by_hand"] and arm.suction is False
