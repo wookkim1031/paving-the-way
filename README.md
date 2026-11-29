@@ -68,9 +68,9 @@ What we learned on the way is in the code as checks: the wrist camera's depth is
 
 ## Data
 
-Recordings from the robot sessions (wrist-camera photos with depth, pick decisions, run logs, calibration images, videos) are in the public dataset [ctrl-team-ssh/paving](https://huggingface.co/datasets/ctrl-team-ssh/paving). It mirrors this repository's `data/` paths:
+Recordings from the robot sessions (wrist-camera photos with depth, pick decisions, run logs, calibration images, videos) are in the public dataset [johan1031/paving](https://huggingface.co/datasets/johan1031/paving). It mirrors this repository's `data/` paths:
 
 ```sh
 pip install -U huggingface_hub
-hf download ctrl-team-ssh/paving --repo-type dataset --local-dir . --include "data/*"
+hf download johan1031/paving --repo-type dataset --local-dir . --include "data/*"
 ```
