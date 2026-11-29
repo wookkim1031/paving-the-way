@@ -48,7 +48,7 @@ class Detector:
         name = "IDEA-Research/grounding-dino-tiny"
         self.proc = AutoProcessor.from_pretrained(name, local_files_only=True)
         self.dino = AutoModelForZeroShotObjectDetection.from_pretrained(name, local_files_only=True).to(self.device).eval()
-        weights = DATA / "vlad-blocks-dataset/weights/sam2.1_b.pt"
+        weights = DATA / "models/sam2.1_b.pt"
         if not weights.is_file():
             raise FileNotFoundError(f"missing SAM weights: {weights}")
         self.sam = SAM(str(weights))

@@ -3,14 +3,14 @@
     python3 scripts/setup_models.py
 
 - Grounding DINO (tiny) from the Hugging Face hub into the local hub cache: the runtime loads it offline.
-- SAM 2.1 (base) weights to data/vlad-blocks-dataset/weights/sam2.1_b.pt.
+- SAM 2.1 (base) weights to data/models/sam2.1_b.pt.
 Needs the packages in requirements-robot.txt and about 0.5 GB of disk.
 """
 import shutil
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-SAM_FILE = REPO / "data" / "vlad-blocks-dataset" / "weights" / "sam2.1_b.pt"
+SAM_FILE = REPO / "data" / "models" / "sam2.1_b.pt"
 
 
 def main() -> int:
