@@ -30,8 +30,8 @@ PLAN_JSON = ROOT / "plan" / "paving_plan.json"
 SEATED_TOL_MM = 2.0
 AUTO_SHIFT_TOL_MM = 3.0
 PRESS_TRIES = 3            # presses before the operator is asked
-PRESS_SHIFT_MM = 2.0       # sideways step between presses, the way the contact pushed the arm
-PRESS_PATTERN = ((2.0, 0.0), (-4.0, 0.0), (2.0, 2.0))     # steps when the push direction is not readable
+PRESS_SHIFT_MAX_MM = 2.0   # largest sideways step between presses. The plan has no joint gap: a lying slot is exactly
+                           # one stone wide, so a blind step would put the stone onto the other neighbour
 PRESSED_IN_MM = 10.0       # ends this close above the seat after the last press: pressed in, release
 
 
@@ -145,8 +145,9 @@ def straight_down(robot, seat: Pose, approach_speed: float = 60.0) -> None:
 
 def press_down(robot, seat: Pose, tries: int = PRESS_TRIES, out=print, approach_speed: float = 60.0) -> dict:
     """Straight down until the seat is reached or ABB's collision supervision stops the arm, up to TRIES presses.
-    A touch is not the end (Johan, 29 Nov): after a stop the program is restarted, the stone is lifted 4 mm, moved 2 mm
-    the way the contact pushed it, and pressed again. The controller's own limit decides how hard; it is not changed
+    A touch is not the end (Johan, 29 Nov): after a stop the program is restarted, the stone is lifted 4 mm, moved the
+    way the contact pushed it (1.5 x the arm's deflection, at most 2 mm; not at all without a readable push), and
+    pressed again. The controller's own limit decides how hard; it is not changed
     here. Returns {'above_mm': how far above the seat the tool ended, 'presses': n}; raises RobotError when the stone
     ends more than PRESSED_IN_MM above the seat, or the arm cannot be restarted. Does NOT release."""
     xy = (seat.x, seat.y)
@@ -169,8 +170,9 @@ def press_down(robot, seat: Pose, tries: int = PRESS_TRIES, out=print, approach_
                 break
             push = (p.x - xy[0], p.y - xy[1])                       # the contact pushed the arm this way
             d = math.hypot(*push)
-            step = (push[0] / d * PRESS_SHIFT_MM, push[1] / d * PRESS_SHIFT_MM) if d > 0.3 else PRESS_PATTERN[n - 1]
-            xy = (xy[0] + step[0], xy[1] + step[1])
+            if d > 0.3:       # follow the push, 1.5 x as far as the arm gave way; no readable push: same spot again
+                k = min(PRESS_SHIFT_MAX_MM, max(0.5, 1.5 * d)) / d
+                xy = (xy[0] + push[0] * k, xy[1] + push[1] * k)
             robot.move(Pose(p.x, p.y, p.z + 4.0, seat.q, seat.conf), speed=10, linear=True)
             robot.move(Pose(xy[0], xy[1], p.z + 4.0, seat.q, seat.conf), speed=10, linear=True)
             continue

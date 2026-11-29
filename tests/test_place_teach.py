@@ -169,7 +169,7 @@ def test_a_touch_is_not_the_end_the_stone_is_pressed_again(tmp_path, monkeypatch
     placer, arm, seat, events, _ = _placer(tmp_path, monkeypatch, "plan_1", start)
     assert placer(arm, seat.x, seat.y, seat.z - 17, seat.q, seat.conf) is None
     assert arm.presses == 2 and events[0]["presses"] == 2 and events[0]["seated"] and not arm.suction
-    assert abs(arm.p.z - seat.z) < 0.1 and abs(arm.p.x - (seat.x + 2.0)) < 0.1     # second press 2 mm the way it was pushed
+    assert abs(arm.p.z - seat.z) < 0.1 and abs(arm.p.x - (seat.x + 1.5)) < 0.1     # pushed 1 mm: second press 1.5 mm that way
 
 
 def test_pressed_to_the_limit_counts_as_seated_when_close_to_the_seat(tmp_path, monkeypatch):
@@ -240,3 +240,18 @@ def test_auto_skip_asks_the_operator_when_the_arm_is_not_in_auto(tmp_path, monke
     arm.mode = "MANR"                      # e.g. the enabling device was released: the arm cannot press again by itself
     placer(arm, seat.x, seat.y, seat.z - 17, seat.q, seat.conf)
     assert arm.presses == 1 and asked and events[0]["taught_by_hand"] and arm.suction is False
+
+
+def test_without_a_sideways_push_the_next_press_is_on_the_same_spot(tmp_path, monkeypatch):
+    """The slot is exactly one stone wide: a blind sideways step would put the stone onto the other neighbour."""
+    class Straight(Sticky):
+        def move(self, t, speed=50, linear=True):
+            if t.z <= self.seat_z + 0.01 and self.p.z > t.z and self.stops and self.stops[0] is not None:
+                self.presses += 1
+                self.p = Pose(t.x, t.y, self.seat_z + self.stops.pop(0), t.q, t.conf)       # stopped, not pushed aside
+                raise RobotError("program stopped during command (collision)")
+            super().move(t, speed, linear)
+    start = lambda s: Straight(Pose(s.x, s.y, s.z + 200, s.q, s.conf), s.z, [6.0, None])
+    placer, arm, seat, events, _ = _placer(tmp_path, monkeypatch, "plan_1", start)
+    placer(arm, seat.x, seat.y, seat.z - 17, seat.q, seat.conf)
+    assert events[0]["presses"] == 2 and abs(arm.p.x - seat.x) < 0.01 and abs(arm.p.y - seat.y) < 0.01
